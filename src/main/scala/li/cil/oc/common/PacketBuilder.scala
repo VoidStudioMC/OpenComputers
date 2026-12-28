@@ -139,12 +139,27 @@ class SimplePacketBuilder(val packetType: PacketType.Value) extends PacketBuilde
   }
 }
 
-class CompressedPacketBuilder(val packetType: PacketType.Value, private val data: ByteArrayOutputStream = PacketBuilder.newData(compressed = true)) extends PacketBuilderBase(new DeflaterOutputStream(data, new Deflater(Deflater.BEST_SPEED))) {
+class CompressedPacketBuilder(val packetType: PacketType.Value, private val data: ByteArrayOutputStream = PacketBuilder.newData(compressed = true)) extends PacketBuilderBase(new ByteArrayOutputStream) {
+  private var isCompressed = false
+
   writeByte(packetType.id)
+
+  // A Deflater holds about 268 KB of native memory until end() is called, so it must only exist while compressing:
+  // packets without receivers never get here. May be called several times, once for each receiver.
+  private def compress(): Unit = if (!isCompressed) {
+    val deflater = new Deflater(Deflater.BEST_SPEED)
+    try {
+      val compressed = new DeflaterOutputStream(data, deflater)
+      stream.writeTo(compressed)
+      compressed.finish()
+    }
+    finally deflater.end()
+    isCompressed = true
+  }
 
   override protected def packet = {
     flush()
-    stream.finish()
+    compress()
     new FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(data.toByteArray)), "OpenComputers")
   }
 }
