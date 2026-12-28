@@ -5,7 +5,9 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util
+import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import java.util.zip.Inflater
 import java.util.zip.InflaterOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
@@ -102,9 +104,14 @@ object DataCard {
     def deflate(context: Context, args: Arguments): Array[AnyRef] = {
       val data = complexCost(context, args)
       val baos = new ByteArrayOutputStream(512)
-      val deos = new DeflaterOutputStream(baos)
-      deos.write(data)
-      deos.finish()
+      // Native memory is only released by end(), finish() alone leaves it to the garbage collector.
+      val deflater = new Deflater()
+      try {
+        val deos = new DeflaterOutputStream(baos, deflater)
+        deos.write(data)
+        deos.finish()
+      }
+      finally deflater.end()
       result(baos.toByteArray)
     }
 
@@ -112,9 +119,13 @@ object DataCard {
     def inflate(context: Context, args: Arguments): Array[AnyRef] = {
       val data = complexCost(context, args)
       val baos = new ByteArrayOutputStream(512)
-      val inos = new InflaterOutputStream(baos)
-      inos.write(data)
-      inos.finish()
+      val inflater = new Inflater()
+      try {
+        val inos = new InflaterOutputStream(baos, inflater)
+        inos.write(data)
+        inos.finish()
+      }
+      finally inflater.end()
       result(baos.toByteArray)
     }
 
